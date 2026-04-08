@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Temperatura e Humidade</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.9.4/Chart.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+    }
+
+    h1 {
+      text-align: center;
+    }
+
+    #file-input-container {
+      text-align: center;
+      margin: 20px;
+    }
+
+    #file-input {
+      display: none;
+    }
+
+    #select-button {
+      padding: 10px 20px;
+      background-color: #4CAF50;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    #select-button:hover {
+      background-color: #45a049;
+    }
+
+    #chart-container {
+      text-align: center;
+      display: none;
+    }
+
+    #myChart {
+      margin: 20px auto;
+    }
+
+    #data-table-container {
+      text-align: center;
+      margin-top: 20px;
+    }
+
+    #data-table {
+      border-collapse: collapse;
+      margin: auto;
+    }
+
+    #data-table th, #data-table td {
+      border: 1px solid #ddd;
+      padding: 8px;
+    }
+
+    #data-table th {
+      background-color: #4CAF50;
+      color: white;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Temperatura e Humidade</h1>
+
+  <div id="file-input-container">
+    <label for="file-input" id="select-button">Selecionar Documento</label>
+    <input type="file" id="file-input" accept=".csv">
+  </div>
+
+  <div id="chart-container">
+    <canvas id="myChart" width="1200" height="400"></canvas>
+
+    <div id="data-table-container">
+      <table id="data-table">
+        <tr>
+          <th>Temperatura Máxima</th>
+          <th>Temperatura Mínima</th>
+          <th>Humidade Máxima</th>
+          <th>Humidade Mínima</th>
+        </tr>
+        <tr id="values-row">
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+
+      // Adiciona evento de escuta à entrada de ficheiro
+      document.getElementById('file-input').addEventListener('change', handleFileSelect);
+
+      function handleFileSelect(event) {
+
+        // Obtém o ficheiro selecionado
+        var file = event.target.files[0];
+
+        // Se o ficheiro for válido
+        if (file) {
+
+          // Cria um leitor de ficheiros
+          var reader = new FileReader();
+
+          // Define o leitor para ler o ficheiro como texto
+          reader.readAsText(file);
+
+          // Chama a função para analisar os dados do ficheiro CSV
+          reader.onload = handleFileLoad;
+        }
+      }
+
+      function handleFileLoad(e) {
+
+        // Obtém os dados do ficheiro CSV
+        var csvData = e.target.result;
+
+        // Separa os dados do ficheiro CSV
+        var data = parseCSVData(csvData);
+
+        // Cria os conjuntos de dados para o gráfico
+        var temperatureData = createDataSet(data, "Temperatura", "blue");
+        var humidityData = createDataSet(data, "Humidade", "green");
+
+        // Calcula máximos e mínimos
+        var maxMinValues = calculateMaxMinValues(data);
+
+        // Cria o gráfico
+        var ctx = document.getElementById('myChart').getContext('2d');
+        var myChart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: data.map(function (obj) { return obj.Time; }), // Use Time for x-axis labels
+            datasets: [
+              {
+                label: 'Temperatura',
+                data: temperatureData.data,
+                borderColor: 'blue',
+                borderWidth: 2,
+                fill: false,
+                backgroundColor: 'rgba(0, 0, 0, 0)' // Remove background color
+              },
+              {
+                label: 'Humidade',
+                data: humidityData.data,
+                borderColor: 'green',
+                borderWidth: 2,
+                fill: false,
+                backgroundColor: 'rgba(0, 0, 0, 0)' // Remove background color
+              }
+            ]
+          },
+          options: {
+            scales: {
+              x: {
+                type: 'linear',
+                position: 'bottom'
+              },
+              y: {
+                beginAtZero: true
+              }
+            }
+          }
+        });
+
+        // Mostra o contêiner do gráfico e tabela
+        document.getElementById('chart-container').style.display = 'block';
+        fillDataTable(maxMinValues);
+      }
+
+      // Função para analisar os dados do ficheiro CSV
+      function parseCSVData(csvData) {
+
+        // Separa os dados do ficheiro CSV em linhas
+        var lines = csvData.split('\n');
+
+        // Remove a primeira linha, que contém os cabeçalhos
+        lines.shift();
+
+        // Cria um array para armazenar os dados
+        var data = [];
+
+        // Percorre as linhas do ficheiro CSV
+        for (var i = 0; i < lines.length; i++) {
+
+          // Separa os valores da linha
+          var currentLine = lines[i].split(',');
+
+          // Cria um objeto para armazenar os dados da linha
+          var obj = {};
+          obj.ClientID = currentLine[0];
+          obj.Time = currentLine[1];
+          obj.Data = currentLine[2];
+          obj.Value = parseFloat(currentLine[3]);
+
+          // Adiciona o objeto ao array de dados
+          data.push(obj);
+        }
+
+        return data;
+      }
+
+      // Função para criar um conjunto de dados para o gráfico
+      function createDataSet(data, dataLabel, borderColor) {
+        // Cria um objeto para armazenar os dados do conjunto de dados
+        var dataSet = {};
+        dataSet.label = dataLabel;
+        dataSet.data = data.filter(function (obj) {
+          return obj.Data === dataLabel;
+        }).map(function (obj) {
+          return { x: obj.Time, y: obj.Value }; // Use obj.Value for y-axis and obj.Time for x-axis
+        });
+        dataSet.borderColor = borderColor;
+
+        return dataSet;
+      }
+
+      // Função para calcular máximos e mínimos
+      function calculateMaxMinValues(data) {
+        var maxMinValues = {
+          TemperatureMax: -Infinity,
+          TemperatureMin: Infinity,
+          HumidityMax: -Infinity,
+          HumidityMin: Infinity
+        };
+
+        data.forEach(function (obj) {
+          if (obj.Data === 'Temperatura') {
+            maxMinValues.TemperatureMax = Math.max(maxMinValues.TemperatureMax, obj.Value);
+            maxMinValues.TemperatureMin = Math.min(maxMinValues.TemperatureMin, obj.Value);
+          } else if (obj.Data === 'Humidade') {
+            maxMinValues.HumidityMax = Math.max(maxMinValues.HumidityMax, obj.Value);
+            maxMinValues.HumidityMin = Math.min(maxMinValues.HumidityMin, obj.Value);
+          }
+        });
+
+        return maxMinValues;
+      }
+
+      // Função para preencher a tabela de máximos e mínimos
+      function fillDataTable(maxMinValues) {
+        var valuesRow = document.getElementById('values-row');
+
+        valuesRow.cells[0].textContent = maxMinValues.TemperatureMax.toFixed(2);
+        valuesRow.cells[1].textContent = maxMinValues.TemperatureMin.toFixed(2);
+        valuesRow.cells[2].textContent = maxMinValues.HumidityMax.toFixed(2);
+        valuesRow.cells[3].textContent = maxMinValues.HumidityMin.toFixed(2);
+      }
+    });
+  </script>
+
+</body>
+</html>
